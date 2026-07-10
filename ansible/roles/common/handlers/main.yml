@@ -1,0 +1,10 @@
+# =============================================================================
+# ROLE: common — Handlers
+# =============================================================================
+# Handlers only run when notified by a task, and only once at the end of play.
+
+---
+- name: restart chronyd
+  ansible.builtin.systemd:
+    name: chronyd
+    state: restarted

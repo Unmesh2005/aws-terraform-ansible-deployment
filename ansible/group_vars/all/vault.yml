@@ -1,0 +1,26 @@
+# =============================================================================
+# ANSIBLE VAULT — Encrypted Secrets
+# =============================================================================
+# This file is encrypted with ansible-vault. NEVER commit the decrypted version.
+#
+# To encrypt:   ansible-vault encrypt vault.yml
+# To edit:      ansible-vault edit vault.yml
+# To view:      ansible-vault view vault.yml
+# To decrypt:   ansible-vault decrypt vault.yml
+#
+# INTERVIEW TALKING POINT:
+#   "How do you manage secrets in Ansible?"
+#   → Ansible Vault encrypts sensitive files using AES-256 encryption.
+#     The vault password can be stored in a file (~/.ansible/vault_password.txt)
+#     or provided interactively. In CI/CD, it's passed via environment variable.
+#     This is similar to how HashiCorp Vault works, but built into Ansible.
+# =============================================================================
+
+---
+# Deploy user password hash (generated with: python3 -c "import crypt; print(crypt.crypt('password', crypt.mksalt(crypt.METHOD_SHA512)))")
+# IMPORTANT: Replace this with a real password hash!
+vault_deploy_user_password: "$6$rounds=4096$randomsalt$REPLACE_WITH_ACTUAL_HASH"
+
+# Any API keys or tokens needed by applications
+# vault_api_key: "your-api-key-here"
+# vault_database_password: "your-db-password-here"

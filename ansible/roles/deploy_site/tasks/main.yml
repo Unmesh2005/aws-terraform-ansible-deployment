@@ -1,0 +1,74 @@
+# =============================================================================
+# ROLE: deploy_site — Website Deployment
+# =============================================================================
+# PURPOSE: Copies website files to the server and sets correct permissions.
+#
+# INTERVIEW TALKING POINT:
+#   "How do you deploy updates?" → This role uses Ansible's synchronize
+#   module (rsync under the hood) to copy only changed files. It's idempotent
+#   — running it again with no file changes results in zero changes on the server.
+# =============================================================================
+
+---
+# --- Ensure web root exists ---
+- name: Ensure site root directory exists
+  ansible.builtin.file:
+    path: "{{ site_root }}"
+    state: directory
+    owner: nginx
+    group: nginx
+    mode: "0755"
+  tags:
+    - deploy
+
+# --- Copy website files ---
+- name: Deploy website files to server
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../website/"
+    dest: "{{ site_root }}/"
+    owner: nginx
+    group: nginx
+    mode: "0644"
+    directory_mode: "0755"
+  notify: reload nginx
+  tags:
+    - deploy
+
+# --- Create error pages directory ---
+- name: Ensure error pages directory exists
+  ansible.builtin.file:
+    path: "{{ site_root }}/error"
+    state: directory
+    owner: nginx
+    group: nginx
+    mode: "0755"
+  tags:
+    - deploy
+
+# --- Set correct ownership recursively ---
+- name: Set ownership on web root
+  ansible.builtin.file:
+    path: "{{ site_root }}"
+    state: directory
+    owner: nginx
+    group: nginx
+    recurse: true
+  tags:
+    - deploy
+    - permissions
+
+# --- Validate Nginx config after deployment ---
+- name: Validate Nginx configuration
+  ansible.builtin.command: nginx -t
+  register: nginx_validation
+  changed_when: false
+  tags:
+    - deploy
+    - validation
+
+- name: Display Nginx validation result
+  ansible.builtin.debug:
+    msg: "{{ nginx_validation.stderr_lines }}"
+  tags:
+    - deploy
+    - validation

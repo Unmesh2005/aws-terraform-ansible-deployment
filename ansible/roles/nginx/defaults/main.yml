@@ -1,0 +1,17 @@
+# =============================================================================
+# ROLE: nginx — Default Variables
+# =============================================================================
+
+---
+nginx_worker_processes: "auto"
+nginx_worker_connections: 1024
+nginx_keepalive_timeout: 65
+nginx_client_max_body_size: "10M"
+
+site_name: "default-site"
+site_root: "/var/www/{{ site_name }}"
+site_port: 80
+
+nginx_gzip_enabled: true
+
+health_check_path: "/health"

@@ -1,0 +1,45 @@
+# =============================================================================
+# GROUP VARIABLES — All Hosts
+# =============================================================================
+# Variables that apply to every host managed by Ansible.
+# Sensitive values go in vault.yml (encrypted with ansible-vault).
+# =============================================================================
+
+---
+# Project metadata
+project_name: "terraform-ansible-infra"
+domain_name: "example.com"  # Replace with your actual domain
+
+# System configuration
+timezone: "UTC"
+ntp_enabled: true
+
+# Deploy user configuration
+deploy_user: "deploy"
+deploy_user_shell: "/bin/bash"
+deploy_user_groups: "wheel"  # wheel group has sudo access on RHEL/Amazon Linux
+
+# Packages to install on every host
+common_packages:
+  - curl-minimal
+  - wget
+  - git
+  - htop
+  - vim
+  - unzip
+  - jq
+  - tmux
+  - tree
+  - python3-pip
+
+# SSH configuration
+ssh_port: 22
+ssh_permit_root_login: "no"
+ssh_password_authentication: "no"
+ssh_max_auth_tries: 3
+
+# Firewall configuration
+firewall_allowed_services:
+  - ssh
+  - http
+  - https

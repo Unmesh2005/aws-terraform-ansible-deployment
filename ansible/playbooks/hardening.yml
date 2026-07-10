@@ -1,0 +1,45 @@
+# =============================================================================
+# HARDENING PLAYBOOK — Security Only
+# =============================================================================
+# PURPOSE: Run this independently to apply or update security hardening
+#          without touching web server configuration.
+#
+# USAGE:
+#   ansible-playbook playbooks/hardening.yml
+#   ansible-playbook playbooks/hardening.yml --check  # Dry run
+# =============================================================================
+
+---
+- name: Apply security hardening
+  hosts: webservers
+  become: true
+  gather_facts: true
+
+  roles:
+    - role: hardening
+      tags: [hardening, security]
+
+  post_tasks:
+    - name: Verify SSH configuration is valid
+      ansible.builtin.command: sshd -t
+      changed_when: false
+
+    - name: Check fail2ban status
+      ansible.builtin.command: fail2ban-client status
+      register: fail2ban_status
+      changed_when: false
+
+    - name: Display fail2ban status
+      ansible.builtin.debug:
+        msg: "{{ fail2ban_status.stdout_lines }}"
+
+    - name: Display hardening summary
+      ansible.builtin.debug:
+        msg: |
+          ==========================================
+          🔒 SECURITY HARDENING APPLIED
+          - SSH: Root login disabled, key-only auth
+          - fail2ban: Active ({{ fail2ban_max_retry }} attempts → ban)
+          - firewalld: Only SSH/HTTP/HTTPS allowed
+          - Kernel: Network hardening applied
+          ==========================================

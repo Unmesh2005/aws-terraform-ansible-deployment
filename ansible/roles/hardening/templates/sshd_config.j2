@@ -1,0 +1,42 @@
+# =============================================================================
+# SSHD Configuration — Jinja2 Template
+# =============================================================================
+# Hardened SSH configuration. Deployed by the hardening role.
+# Validated with "sshd -t" before applying to prevent lockouts.
+# =============================================================================
+
+# --- Network ---
+Port {{ ssh_port }}
+AddressFamily any
+ListenAddress 0.0.0.0
+
+# --- Authentication ---
+PermitRootLogin {{ ssh_permit_root_login }}
+PasswordAuthentication {{ ssh_password_authentication }}
+ChallengeResponseAuthentication no
+MaxAuthTries {{ ssh_max_auth_tries }}
+MaxSessions 10
+PubkeyAuthentication yes
+AuthorizedKeysFile .ssh/authorized_keys
+
+# --- Restrict Users ---
+AllowUsers {{ ssh_allow_users }}
+
+# --- Security ---
+PermitEmptyPasswords no
+X11Forwarding no
+PrintMotd yes
+TCPKeepAlive yes
+ClientAliveInterval 300
+ClientAliveCountMax 2
+
+# --- Logging ---
+SyslogFacility AUTH
+LogLevel INFO
+
+# --- SFTP ---
+Subsystem sftp internal-sftp
+
+# --- Additional Security ---
+UseDNS no
+GSSAPIAuthentication no

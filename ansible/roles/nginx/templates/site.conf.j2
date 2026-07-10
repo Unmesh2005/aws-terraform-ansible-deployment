@@ -1,0 +1,52 @@
+# =============================================================================
+# NGINX SITE CONFIGURATION — Jinja2 Template
+# =============================================================================
+# Virtual host configuration for the deployed website.
+# =============================================================================
+
+server {
+    listen {{ site_port }} default_server;
+    server_name _;
+
+    root {{ site_root }};
+    index index.html index.htm;
+
+    # --- Health Check Endpoint (for ALB) ---
+    location {{ health_check_path }} {
+        access_log off;  # Don't log health checks (reduces noise)
+        return 200 'OK';
+        add_header Content-Type text/plain;
+    }
+
+    # --- Main Site ---
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    # --- Static Asset Caching ---
+    # INTERVIEW POINT: Cache headers tell browsers to cache static assets.
+    # This reduces server load and improves page load time for repeat visitors.
+    location ~* \.(css|js|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+        access_log off;
+    }
+
+    # --- Custom Error Pages ---
+    error_page 404 /error/404.html;
+    location = /error/404.html {
+        internal;
+    }
+
+    error_page 500 502 503 504 /error/50x.html;
+    location = /error/50x.html {
+        internal;
+    }
+
+    # --- Deny access to hidden files ---
+    location ~ /\. {
+        deny all;
+        access_log off;
+        log_not_found off;
+    }
+}

@@ -1,0 +1,58 @@
+# =============================================================================
+# ROLE: monitoring — CloudWatch Agent Installation & Configuration
+# =============================================================================
+# PURPOSE: Installs the Amazon CloudWatch Agent to push system-level metrics
+#          (memory, disk, CPU detail) to CloudWatch.
+#
+# INTERVIEW TALKING POINT:
+#   "Why CloudWatch Agent?" → EC2 only sends basic metrics (CPU, network) to
+#   CloudWatch by default. Memory and disk usage require the agent. Without it,
+#   you can't alert on "disk full" or "out of memory" — two of the most
+#   common causes of production outages.
+# =============================================================================
+
+---
+# --- Install CloudWatch Agent ---
+- name: Install Amazon CloudWatch Agent
+  ansible.builtin.dnf:
+    name: amazon-cloudwatch-agent
+    state: present
+  tags:
+    - monitoring
+    - cloudwatch
+
+# --- Deploy Agent Configuration ---
+- name: Deploy CloudWatch Agent configuration
+  ansible.builtin.template:
+    src: cloudwatch_agent.json.j2
+    dest: /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart cloudwatch agent
+  tags:
+    - monitoring
+    - cloudwatch
+
+# --- Start Agent with Config ---
+- name: Start CloudWatch Agent with configuration
+  ansible.builtin.command: >
+    /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl
+    -a fetch-config
+    -m ec2
+    -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+    -s
+  changed_when: false
+  tags:
+    - monitoring
+    - cloudwatch
+
+# --- Ensure Agent is Enabled ---
+- name: Enable CloudWatch Agent service
+  ansible.builtin.systemd:
+    name: amazon-cloudwatch-agent
+    enabled: true
+    state: started
+  tags:
+    - monitoring
+    - cloudwatch

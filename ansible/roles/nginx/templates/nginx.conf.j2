@@ -1,0 +1,73 @@
+# =============================================================================
+# NGINX MAIN CONFIGURATION — Jinja2 Template
+# =============================================================================
+# This template is rendered by Ansible with variables from group_vars.
+# The {{ '{{' }} variable {{ '}}' }} syntax injects values at deploy time.
+#
+# INTERVIEW POINT: "Why templates instead of static files?"
+#   → Same template, different values per environment. Dev might use 2 worker
+#     connections, prod uses 1024. The template handles both without duplication.
+# =============================================================================
+
+user nginx;
+worker_processes {{ nginx_worker_processes }};
+error_log /var/log/nginx/error.log warn;
+pid /run/nginx.pid;
+
+# Load dynamic modules
+include /usr/share/nginx/modules/*.conf;
+
+events {
+    worker_connections {{ nginx_worker_connections }};
+    multi_accept on;
+    use epoll;
+}
+
+http {
+    # --- Basic Settings ---
+    sendfile            on;
+    tcp_nopush          on;
+    tcp_nodelay         on;
+    keepalive_timeout   {{ nginx_keepalive_timeout }};
+    types_hash_max_size 2048;
+    server_tokens       off;  # Don't reveal Nginx version (security)
+    client_max_body_size {{ nginx_client_max_body_size }};
+
+    include             /etc/nginx/mime.types;
+    default_type        application/octet-stream;
+
+    # --- Logging ---
+    log_format main '$remote_addr - $remote_user [$time_local] "$request" '
+                    '$status $body_bytes_sent "$http_referer" '
+                    '"$http_user_agent" "$http_x_forwarded_for" '
+                    'rt=$request_time';
+
+    access_log /var/log/nginx/access.log main;
+    error_log  /var/log/nginx/error.log warn;
+
+{% if nginx_gzip_enabled %}
+    # --- Gzip Compression ---
+    # INTERVIEW POINT: Gzip reduces bandwidth by 60-80% for text assets.
+    # This directly improves page load time and reduces AWS data transfer costs.
+    gzip            on;
+    gzip_vary       on;
+    gzip_proxied    any;
+    gzip_comp_level 6;
+    gzip_min_length 256;
+    gzip_types
+{% for gzip_type in nginx_gzip_types | default(['text/plain', 'text/css', 'application/json', 'application/javascript', 'text/xml', 'application/xml', 'image/svg+xml']) %}
+        {{ gzip_type }}{% if not loop.last %}{% endif %}
+
+{% endfor %}
+        ;
+{% endif %}
+
+    # --- Security Headers ---
+    # These headers protect against common web attacks
+{% for header, value in (nginx_security_headers | default({})).items() %}
+    add_header {{ header }} "{{ value }}" always;
+{% endfor %}
+
+    # --- Include Site Configurations ---
+    include /etc/nginx/conf.d/*.conf;
+}

@@ -1,0 +1,36 @@
+# =============================================================================
+# WEBSERVER PLAYBOOK — Nginx Only
+# =============================================================================
+# PURPOSE: Run this when you only need to update the web server configuration
+#          or redeploy the website, without re-running system hardening.
+#
+# USAGE:
+#   ansible-playbook playbooks/webserver.yml
+# =============================================================================
+
+---
+- name: Configure webservers — Nginx & Site Only
+  hosts: webservers
+  become: true
+  gather_facts: true
+
+  roles:
+    - role: nginx
+      tags: [nginx, webserver]
+
+    - role: deploy_site
+      tags: [deploy, website]
+
+  post_tasks:
+    - name: Verify website is accessible locally
+      ansible.builtin.uri:
+        url: "http://localhost{{ health_check_path | default('/health') }}"
+        return_content: true
+        status_code: 200
+      register: health_check
+      retries: 3
+      delay: 5
+
+    - name: Display health check result
+      ansible.builtin.debug:
+        msg: "Health check response: {{ health_check.content }}"

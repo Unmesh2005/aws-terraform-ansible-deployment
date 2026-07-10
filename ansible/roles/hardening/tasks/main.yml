@@ -1,0 +1,123 @@
+# =============================================================================
+# ROLE: hardening — Security Hardening
+# =============================================================================
+# PURPOSE: Applies security best practices to the server. This role
+#          demonstrates security awareness — a KEY differentiator in interviews.
+#
+# INTERVIEW TALKING POINTS:
+#   1. "SSH hardening" → Disable root login, disable password auth,
+#      limit auth attempts. These prevent brute-force attacks.
+#   2. "fail2ban" → Intrusion prevention that bans IPs after repeated
+#      failed login attempts. Blocks automated attacks.
+#   3. "firewalld" → Host-based firewall as a second layer of defense
+#      after security groups. Defense in depth — if SGs are misconfigured,
+#      the host firewall still blocks unauthorized access.
+# =============================================================================
+
+---
+# --- Deploy Hardened SSH Configuration ---
+- name: Deploy hardened sshd_config
+  ansible.builtin.template:
+    src: sshd_config.j2
+    dest: /etc/ssh/sshd_config
+    owner: root
+    group: root
+    mode: "0600"
+    validate: "sshd -t -f %s"  # Validate before applying!
+  notify: restart sshd
+  tags:
+    - hardening
+    - ssh
+
+# --- Install and Configure fail2ban ---
+- name: Install fail2ban
+  ansible.builtin.dnf:
+    name:
+      - fail2ban
+      - fail2ban-firewalld
+    state: present
+  tags:
+    - hardening
+    - fail2ban
+
+- name: Deploy fail2ban jail configuration
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart fail2ban
+  tags:
+    - hardening
+    - fail2ban
+
+- name: Enable and start fail2ban
+  ansible.builtin.systemd:
+    name: fail2ban
+    state: started
+    enabled: true
+  tags:
+    - hardening
+    - fail2ban
+
+# --- Configure firewalld ---
+- name: Install firewalld
+  ansible.builtin.dnf:
+    name: firewalld
+    state: present
+  tags:
+    - hardening
+    - firewall
+
+- name: Enable and start firewalld
+  ansible.builtin.systemd:
+    name: firewalld
+    state: started
+    enabled: true
+  tags:
+    - hardening
+    - firewall
+
+- name: Allow required services through firewall
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    permanent: true
+    state: enabled
+    immediate: true
+  loop: "{{ firewall_allowed_services }}"
+  tags:
+    - hardening
+    - firewall
+
+# --- Disable Unused Services ---
+- name: Disable and stop unused services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop:
+    - rpcbind
+    - postfix
+  ignore_errors: true  # Some services may not be installed
+  tags:
+    - hardening
+
+# --- Kernel Hardening (sysctl) ---
+- name: Apply kernel security settings
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_set: true
+    state: present
+    reload: true
+  loop:
+    - { key: "net.ipv4.conf.all.send_redirects", value: "0" }
+    - { key: "net.ipv4.conf.default.send_redirects", value: "0" }
+    - { key: "net.ipv4.conf.all.accept_redirects", value: "0" }
+    - { key: "net.ipv4.conf.default.accept_redirects", value: "0" }
+    - { key: "net.ipv4.icmp_ignore_bogus_error_responses", value: "1" }
+    - { key: "net.ipv4.conf.all.log_martians", value: "1" }
+  tags:
+    - hardening
+    - kernel

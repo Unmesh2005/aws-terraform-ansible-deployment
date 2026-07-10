@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terraform + Ansible | Production Infrastructure</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">
+                <span class="tf-icon">&#9776;</span>
+                <span class="plus">+</span>
+                <span class="ansible-icon">&#9881;</span>
+            </div>
+            <h1>Infrastructure Deployed Successfully</h1>
+            <p class="subtitle">Terraform provisioned the infrastructure &bull; Ansible configured this server</p>
+        </header>
+
+        <main>
+            <section class="info-grid">
+                <div class="card">
+                    <h2>🏗 Terraform</h2>
+                    <p>Provisioned the VPC, subnets, security groups, ALB, and Auto Scaling Group on AWS.</p>
+                    <ul>
+                        <li>VPC with public &amp; private subnets</li>
+                        <li>Application Load Balancer</li>
+                        <li>Auto Scaling Group (2-4 instances)</li>
+                        <li>CloudWatch monitoring &amp; alarms</li>
+                        <li>S3 remote state with DynamoDB locking</li>
+                    </ul>
+                </div>
+
+                <div class="card">
+                    <h2>⚙️ Ansible</h2>
+                    <p>Configured this server with security hardening, Nginx, and deployed this website.</p>
+                    <ul>
+                        <li>System packages &amp; deploy user</li>
+                        <li>Nginx web server with gzip</li>
+                        <li>SSH hardening &amp; fail2ban</li>
+                        <li>CloudWatch Agent for metrics</li>
+                        <li>Ansible Vault for secrets</li>
+                    </ul>
+                </div>
+
+                <div class="card">
+                    <h2>🔒 Security</h2>
+                    <p>Production-grade security measures applied at every layer.</p>
+                    <ul>
+                        <li>Private subnets for EC2 instances</li>
+                        <li>SG-to-SG references (least privilege)</li>
+                        <li>IMDSv2 enforced (SSRF protection)</li>
+                        <li>SSH key-only auth, no root login</li>
+                        <li>fail2ban intrusion prevention</li>
+                    </ul>
+                </div>
+            </section>
+
+            <section class="architecture">
+                <h2>Architecture Flow</h2>
+                <div class="flow">
+                    <span class="flow-item">User</span>
+                    <span class="arrow">→</span>
+                    <span class="flow-item highlight">ALB (Public)</span>
+                    <span class="arrow">→</span>
+                    <span class="flow-item highlight">EC2 (Private)</span>
+                    <span class="arrow">→</span>
+                    <span class="flow-item">Response</span>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>Built with ❤️ using Terraform &amp; Ansible | Cloud Engineering Portfolio Project</p>
+            <p class="meta">Server Hostname: <strong id="hostname">Deployed via Ansible</strong></p>
+        </footer>
+    </div>
+</body>
+</html>

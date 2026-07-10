@@ -1,0 +1,100 @@
+# =============================================================================
+# MASTER PLAYBOOK — site.yml
+# =============================================================================
+# PURPOSE: Orchestrates the complete server configuration in the correct order.
+#
+# USAGE:
+#   ansible-playbook playbooks/site.yml
+#   ansible-playbook playbooks/site.yml --tags "nginx,deploy"   # Run specific tags
+#   ansible-playbook playbooks/site.yml --check                 # Dry run (no changes)
+#   ansible-playbook playbooks/site.yml --ask-vault-pass        # If using vault
+#
+# INTERVIEW TALKING POINT:
+#   "Why a master playbook?" → It defines the execution ORDER. Common setup
+#   must happen before Nginx install, which must happen before site deployment.
+#   The master playbook encodes this dependency chain. Individual playbooks
+#   (webserver.yml, hardening.yml) can also be run independently for targeted updates.
+#
+# ROLE EXECUTION ORDER:
+#   1. common     → Base packages, deploy user, timezone, NTP
+#   2. hardening  → SSH lockdown, fail2ban, firewalld, kernel hardening
+#   3. nginx      → Web server installation and configuration
+#   4. deploy_site → Copy website files, set permissions
+#   5. monitoring  → CloudWatch Agent for metrics and logs
+# =============================================================================
+
+---
+- name: Configure webservers — Full Stack
+  hosts: webservers
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Display deployment information
+      ansible.builtin.debug:
+        msg: |
+          ==========================================
+          Deploying to: {{ inventory_hostname }}
+          Environment:  {{ project_name | default('unknown') }}
+          Ansible User: {{ ansible_user }}
+          Date:         {{ ansible_date_time.iso8601 }}
+          OS:           {{ ansible_distribution }} {{ ansible_distribution_version }}
+          ==========================================
+      tags: always
+
+    - name: Wait for system to be reachable
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+      tags: always
+
+    - name: Wait for cloud-init to finish (creates boot-finished file)
+      ansible.builtin.wait_for:
+        path: /var/lib/cloud/instance/boot-finished
+        timeout: 600
+        msg: "Timeout waiting for cloud-init to finish"
+      tags: always
+
+    - name: Reset SSH connection to pick up any boot changes
+      ansible.builtin.meta: reset_connection
+      tags: always
+
+  roles:
+    - role: common
+      tags: [common, base]
+
+    - role: hardening
+      tags: [hardening, security]
+
+    - role: nginx
+      tags: [nginx, webserver]
+
+    - role: deploy_site
+      tags: [deploy, website]
+
+    - role: monitoring
+      tags: [monitoring, cloudwatch]
+
+  post_tasks:
+    - name: Verify Nginx is running
+      ansible.builtin.service_facts:
+      tags: always
+
+    - name: Assert Nginx service is active
+      ansible.builtin.assert:
+        that:
+          - "'nginx.service' in ansible_facts.services"
+          - "ansible_facts.services['nginx.service'].state == 'running'"
+        fail_msg: "CRITICAL: Nginx is not running after deployment!"
+        success_msg: "✅ Nginx is running successfully"
+      tags: always
+
+    - name: Deployment complete
+      ansible.builtin.debug:
+        msg: |
+          ==========================================
+          ✅ DEPLOYMENT COMPLETE
+          Host: {{ inventory_hostname }}
+          Nginx: Running
+          Site Root: {{ site_root | default('/var/www/html') }}
+          ==========================================
+      tags: always

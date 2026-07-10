@@ -1,0 +1,18 @@
+# =============================================================================
+# ROLE: nginx — Handlers
+# =============================================================================
+# INTERVIEW POINT: "reload" vs "restart":
+#   - reload: Gracefully re-reads config without dropping active connections.
+#   - restart: Stops and starts the process, dropping all connections.
+#   We use reload for config changes and restart only when necessary.
+
+---
+- name: reload nginx
+  ansible.builtin.systemd:
+    name: nginx
+    state: reloaded
+
+- name: restart nginx
+  ansible.builtin.systemd:
+    name: nginx
+    state: restarted

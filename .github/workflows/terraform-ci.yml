@@ -1,0 +1,177 @@
+# =============================================================================
+# GITHUB ACTIONS CI/CD — Terraform Infrastructure Pipeline
+# =============================================================================
+# PURPOSE: Automates Terraform validation and deployment on every PR/push.
+#
+# WORKFLOW:
+#   On Pull Request:  fmt check → validate → plan (posted as PR comment)
+#   On Merge to Main: fmt check → validate → plan → apply (auto-approve)
+#
+# INTERVIEW TALKING POINT:
+#   "How do you prevent untested infrastructure changes?"
+#   → Every Terraform change goes through CI. The pipeline runs format checks,
+#     validation, and generates a plan that's posted as a PR comment for review.
+#     Only after the PR is approved and merged does it apply to production.
+#     This prevents "cowboy ops" — no one runs terraform apply locally.
+#
+# SECURITY:
+#   Uses OIDC (OpenID Connect) for AWS authentication — no long-lived
+#   access keys stored in GitHub secrets. The IAM role trust policy only
+#   allows this specific GitHub repo to assume it.
+# =============================================================================
+
+name: "Terraform CI/CD"
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "terraform/**"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "terraform/**"
+
+# Cancel in-progress runs for the same PR/branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_VERSION: "1.5.7"
+  AWS_REGION: "us-east-1"
+
+permissions:
+  id-token: write   # Required for OIDC authentication
+  contents: read
+  pull-requests: write  # Required to post plan as PR comment
+
+jobs:
+  # ==========================================================================
+  # Job 1: Terraform Format Check
+  # ==========================================================================
+  fmt:
+    name: "Format Check"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive terraform/
+
+  # ==========================================================================
+  # Job 2: Terraform Validate & Plan
+  # ==========================================================================
+  plan:
+    name: "Validate & Plan"
+    runs-on: ubuntu-latest
+    needs: fmt
+    strategy:
+      matrix:
+        environment: [dev]  # Add 'prod' when ready
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      # INTERVIEW POINT: OIDC is more secure than storing AWS access keys
+      # in GitHub secrets. The OIDC token is short-lived and scoped.
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terraform Init
+        working-directory: terraform/environments/${{ matrix.environment }}
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        working-directory: terraform/environments/${{ matrix.environment }}
+        run: terraform validate
+
+      - name: Terraform Plan
+        id: plan
+        working-directory: terraform/environments/${{ matrix.environment }}
+        run: terraform plan -input=false -no-color -out=tfplan
+        continue-on-error: true
+
+      # Post plan output as a PR comment for review
+      - name: Post Plan to PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const output = `### Terraform Plan — \`${{ matrix.environment }}\`
+
+            #### Format Check 🖌 \`${{ needs.fmt.result }}\`
+            #### Validation 🤖 \`Success\`
+            #### Plan 📖 \`${{ steps.plan.outcome }}\`
+
+            <details><summary>Show Plan</summary>
+
+            \`\`\`terraform
+            ${{ steps.plan.outputs.stdout }}
+            \`\`\`
+
+            </details>
+
+            *Triggered by @${{ github.actor }}, Commit: \`${{ github.sha }}\`*`;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: output
+            })
+
+      - name: Check Plan Status
+        if: steps.plan.outcome == 'failure'
+        run: exit 1
+
+  # ==========================================================================
+  # Job 3: Terraform Apply (only on merge to main)
+  # ==========================================================================
+  apply:
+    name: "Apply"
+    runs-on: ubuntu-latest
+    needs: plan
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: production  # Requires GitHub environment approval
+    strategy:
+      matrix:
+        environment: [dev]  # Add 'prod' when ready
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terraform Init
+        working-directory: terraform/environments/${{ matrix.environment }}
+        run: terraform init -input=false
+
+      - name: Terraform Apply
+        working-directory: terraform/environments/${{ matrix.environment }}
+        run: terraform apply -input=false -auto-approve

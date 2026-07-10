@@ -1,0 +1,24 @@
+# =============================================================================
+# FAIL2BAN JAIL CONFIGURATION — Jinja2 Template
+# =============================================================================
+# Blocks IPs that fail authentication repeatedly.
+#
+# INTERVIEW POINT: "How does fail2ban work?"
+#   → It monitors log files (e.g., /var/log/secure) for failed login patterns.
+#     After {{ fail2ban_max_retry }} failures within {{ fail2ban_find_time }}
+#     seconds, it adds a firewall rule to block that IP for {{ fail2ban_ban_time }}
+#     seconds. This stops brute-force attacks automatically.
+# =============================================================================
+
+[DEFAULT]
+bantime  = {{ fail2ban_ban_time }}
+findtime = {{ fail2ban_find_time }}
+maxretry = {{ fail2ban_max_retry }}
+banaction = firewallcmd-rich-rules[actiontype=]
+backend = systemd
+
+[sshd]
+enabled  = true
+port     = {{ ssh_port }}
+logpath  = %(sshd_log)s
+maxretry = {{ fail2ban_max_retry }}

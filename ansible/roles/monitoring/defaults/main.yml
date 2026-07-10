@@ -1,0 +1,7 @@
+# =============================================================================
+# ROLE: monitoring — Default Variables
+# =============================================================================
+
+---
+cloudwatch_metrics_collection_interval: 60
+cloudwatch_namespace: "Custom/WebServer"

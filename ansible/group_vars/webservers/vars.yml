@@ -1,0 +1,38 @@
+# =============================================================================
+# GROUP VARIABLES — Webservers
+# =============================================================================
+# Variables specific to hosts in the [webservers] group.
+# =============================================================================
+
+---
+# Nginx configuration
+nginx_worker_processes: "auto"    # Auto-detect based on CPU cores
+nginx_worker_connections: 1024
+nginx_keepalive_timeout: 65
+nginx_client_max_body_size: "10M"
+
+# Website configuration
+site_name: "terraform-ansible-demo"
+site_root: "/var/www/{{ site_name }}"
+site_port: 80
+
+# Gzip compression
+nginx_gzip_enabled: true
+nginx_gzip_types:
+  - "text/plain"
+  - "text/css"
+  - "application/json"
+  - "application/javascript"
+  - "text/xml"
+  - "application/xml"
+  - "image/svg+xml"
+
+# Security headers
+nginx_security_headers:
+  X-Frame-Options: "SAMEORIGIN"
+  X-Content-Type-Options: "nosniff"
+  X-XSS-Protection: "1; mode=block"
+  Referrer-Policy: "strict-origin-when-cross-origin"
+
+# Health check endpoint
+health_check_path: "/health"

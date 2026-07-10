@@ -1,0 +1,98 @@
+# =============================================================================
+# ROLE: nginx — Web Server Installation & Configuration
+# =============================================================================
+# PURPOSE: Installs Nginx, deploys configuration using Jinja2 templates,
+#          and ensures the service is running.
+#
+# INTERVIEW TALKING POINTS:
+#   1. "Why Jinja2 templates?" → Templates let us inject variables (like
+#      worker_processes, server_name) into config files. Same template works
+#      for dev and prod with different values.
+#   2. "Handlers" → Nginx only reloads when the config actually changes.
+#      If you run the playbook and nothing changed, Nginx stays untouched.
+#      This is the handler pattern — "only act when notified."
+#   3. "nginx -t validation" → We validate the config BEFORE reloading.
+#      If the config is invalid, Nginx keeps running with the old config
+#      instead of crashing.
+# =============================================================================
+
+---
+# --- Install Nginx ---
+- name: Install Nginx
+  ansible.builtin.dnf:
+    name: nginx
+    state: present
+  tags:
+    - nginx
+    - packages
+
+# --- Deploy Nginx Main Configuration ---
+- name: Deploy nginx.conf from template
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/nginx.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "nginx -t -c %s"  # Validate before applying!
+  notify: reload nginx
+  tags:
+    - nginx
+    - config
+
+# --- Create Web Root Directory ---
+- name: Create web root directory
+  ansible.builtin.file:
+    path: "{{ site_root }}"
+    state: directory
+    owner: nginx
+    group: nginx
+    mode: "0755"
+  tags:
+    - nginx
+
+# --- Create Health Check Endpoint ---
+# INTERVIEW POINT: The ALB health check hits /health every 30 seconds.
+# This simple file returns HTTP 200 to prove the server is alive.
+- name: Create health check endpoint
+  ansible.builtin.copy:
+    content: "OK"
+    dest: "{{ site_root }}/health"
+    owner: nginx
+    group: nginx
+    mode: "0644"
+  tags:
+    - nginx
+    - health
+
+# --- Deploy Site Configuration ---
+- name: Deploy site virtual host configuration
+  ansible.builtin.template:
+    src: site.conf.j2
+    dest: /etc/nginx/conf.d/{{ site_name }}.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload nginx
+  tags:
+    - nginx
+    - config
+
+# --- Remove Default Config ---
+- name: Remove default nginx site config
+  ansible.builtin.file:
+    path: /etc/nginx/conf.d/default.conf
+    state: absent
+  notify: reload nginx
+  tags:
+    - nginx
+
+# --- Ensure Nginx is Running ---
+- name: Enable and start Nginx
+  ansible.builtin.systemd:
+    name: nginx
+    state: started
+    enabled: true
+  tags:
+    - nginx
+    - service

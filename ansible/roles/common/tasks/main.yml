@@ -1,0 +1,114 @@
+# =============================================================================
+# ROLE: common — System Base Configuration
+# =============================================================================
+# PURPOSE: Prepares every server with essential packages, users, and settings.
+#          This role runs FIRST on every host.
+#
+# INTERVIEW TALKING POINTS:
+#   1. "Idempotency" → Every task uses Ansible modules (dnf, user, timezone)
+#      that check current state before making changes. Running this playbook
+#      twice produces the same result — no duplicate packages, no errors.
+#   2. "Why a deploy user?" → Running applications as root is a security
+#      anti-pattern. The deploy user has limited sudo access.
+# =============================================================================
+
+---
+# --- System Updates ---
+- name: Update all system packages
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+    update_cache: true
+    exclude: "amazon-ssm-agent"
+  tags:
+    - packages
+    - update
+
+# --- Install Essential Packages ---
+- name: Install common packages
+  ansible.builtin.dnf:
+    name: "{{ common_packages }}"
+    state: present
+  tags:
+    - packages
+
+# --- Create Deploy User ---
+# INTERVIEW POINT: We create a dedicated user for deployments instead of
+# using root or ec2-user. This follows the principle of least privilege.
+- name: Create deploy user
+  ansible.builtin.user:
+    name: "{{ deploy_user }}"
+    shell: "{{ deploy_user_shell }}"
+    groups: "{{ deploy_user_groups }}"
+    append: true
+    create_home: true
+    password: "{{ vault_deploy_user_password | default(omit) }}"
+    state: present
+  tags:
+    - users
+
+- name: Allow deploy user passwordless sudo
+  ansible.builtin.lineinfile:
+    path: /etc/sudoers.d/{{ deploy_user }}
+    line: "{{ deploy_user }} ALL=(ALL) NOPASSWD:ALL"
+    create: true
+    validate: "visudo -cf %s"
+    mode: "0440"
+  tags:
+    - users
+    - sudo
+
+- name: Add SSH authorized key for deploy user
+  ansible.posix.authorized_key:
+    user: "{{ deploy_user }}"
+    state: present
+    key: "{{ lookup('file', '~/.ssh/id_rsa.pub') }}"
+  tags:
+    - users
+    - ssh
+
+# --- Set Timezone ---
+- name: Set system timezone to {{ timezone }}
+  community.general.timezone:
+    name: "{{ timezone }}"
+  notify: restart chronyd
+  tags:
+    - system
+
+# --- Configure NTP (time synchronization) ---
+- name: Ensure chrony (NTP) is installed
+  ansible.builtin.dnf:
+    name: chrony
+    state: present
+  when: ntp_enabled
+  tags:
+    - ntp
+
+- name: Enable and start chrony service
+  ansible.builtin.systemd:
+    name: chronyd
+    state: started
+    enabled: true
+  when: ntp_enabled
+  tags:
+    - ntp
+
+# --- Set Hostname ---
+- name: Set system hostname
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname }}"
+  tags:
+    - system
+
+# --- System Limits ---
+- name: Set file descriptor limits for performance
+  ansible.builtin.lineinfile:
+    path: /etc/security/limits.conf
+    line: "{{ item }}"
+    state: present
+  loop:
+    - "* soft nofile 65536"
+    - "* hard nofile 65536"
+  tags:
+    - system
+    - performance
